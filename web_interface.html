@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Speech Transcription</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        label {
+            font-weight: bold;
+            color: #555;
+        }
+        
+        select, input {
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .record-button {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            font-size: 18px;
+            padding: 15px 30px;
+        }
+        
+        .record-button.recording {
+            background: linear-gradient(45deg, #ff3838, #c0392b);
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        
+        .status {
+            text-align: center;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 16px;
+        }
+        
+        .status.ready { background: #d4edda; color: #155724; }
+        .status.recording { background: #fff3cd; color: #856404; }
+        .status.processing { background: #cce7ff; color: #004085; }
+        .status.error { background: #f8d7da; color: #721c24; }
+        
+        .transcription-area {
+            background: #f8f9fa;
+            border: 2px solid #e9ecef;
+            border-radius: 10px;
+            padding: 20px;
+            min-height: 300px;
+            font-size: 16px;
+            line-height: 1.6;
+            margin: 20px 0;
+        }
+        
+        .transcription-entry {
+            margin-bottom: 15px;
+            padding: 10px;
+            background: white;
+            border-left: 4px solid #667eea;
+            border-radius: 5px;
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .timestamp {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .text {
+            color: #333;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        
+        .stat-card {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        .stat-label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 20px;
+        }
+        
+        .visualizer {
+            width: 100%;
+            height: 100px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            margin: 20px 0;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .wave-bar {
+            position: absolute;
+            bottom: 0;
+            width: 3px;
+            background: linear-gradient(to top, #667eea, #764ba2);
+            border-radius: 2px;
+            transition: height 0.1s ease;
+        }
+        
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        
+        .connected { background: #d4edda; color: #155724; }
+        .disconnected { background: #f8d7da; color: #721c24; }
+        .connecting { background: #fff3cd; color: #856404; }
+    </style>
+</head>
+<body>
+    <div class="connection-status" id="connectionStatus">Disconnected</div>
+    
+    <div class="container">
+        <h1>🎤 Real-Time Speech Transcription</h1>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label for="engineSelect">Engine:</label>
+                <select id="engineSelect">
+                    <option value="google">Google Speech</option>
+                    <option value="whisper">OpenAI Whisper</option>
+                    <option value="azure">Azure Speech</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="languageSelect">Language:</label>
+                <select id="languageSelect">
+                    <option value="en-US">English (US)</option>
+                    <option value="en-GB">English (UK)</option>
+                    <option value="es-ES">Spanish</option>
+                    <option value="fr-FR">French</option>
+                    <option value="de-DE">German</option>
+                    <option value="it-IT">Italian</option>
+                    <option value="pt-BR">Portuguese</option>
+                    <option value="ja-JP">Japanese</option>
+                    <option value="ko-KR">Korean</option>
+                    <option value="zh-CN">Chinese</option>
+                </select>
+            </div>
+            
+            <button id="connectBtn" onclick="toggleConnection()">Connect to Server</button>
+        </div>
+        
+        <div class="status ready" id="status">Ready to connect</div>
+        
+        <div class="controls">
+            <button class="record-button" id="recordBtn" onclick="toggleRecording()" disabled>
+                🎤 Start Recording
+            </button>
+            
+            <button onclick="uploadFile()" disabled id="uploadBtn">📁 Upload Audio File</button>
+            <input type="file" id="fileInput" accept="audio/*" style="display: none;" onchange="handleFileUpload(event)">
+        </div>
+        
+        <div class="visualizer" id="visualizer"></div>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-value" id="wordCount">0</div>
+                <div class="stat-label">Words</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="sessionTime">00:00</div>
+                <div class="stat-label">Session Time</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="transcriptionCount">0</div>
+                <div class="stat-label">Transcriptions</div>
+            </div>
+        </div>
+        
+        <div class="transcription-area" id="transcriptionArea">
+            <p style="text-align: center; color: #666; margin-top: 100px;">
+                Transcribed text will appear here...
+            </p>
+        </div>
+        
+        <div class="actions">
+            <button onclick="clearTranscriptions()">🗑️ Clear All</button>
+            <button onclick="saveTranscriptions()">💾 Save as Text</button>
+            <button onclick="copyToClipboard()">📋 Copy to Clipboard</button>
+            <button onclick="exportSession()">📊 Export Session</button>
+        </div>
+    </div>
+
+    <script>
+        let websocket = null;
+        let isRecording = false;
+        let isConnected = false;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let sessionStartTime = null;
+        let timerInterval = null;
+        let transcriptionCount = 0;
+        let totalWords = 0;
+        
+        const status = document.getElementById('status');
+        const recordBtn = document.getElementById('recordBtn');
+        const connectBtn = document.getElementById('connectBtn');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const transcriptionArea = document.getElementById('transcriptionArea');
+        
+        // Initialize visualizer
+        function initVisualizer() {
+            const visualizer = document.getElementById('visualizer');
+            visualizer.innerHTML = '';
+            
+            for (let i = 0; i < 100; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'wave-bar';
+                bar.style.left = (i * 3 + 2) + 'px';
+                bar.style.height = '5px';
+                visualizer.appendChild(bar);
+            }
+        }
+        
+        // Update visualizer with random animation (placeholder)
+        function updateVisualizer() {
+            const bars = document.querySelectorAll('.wave-bar');
+            bars.forEach(bar => {
+                const height = Math.random() * 80 + 10;
+                bar.style.height = height + 'px';
+            });
+        }
+        
+        // Toggle WebSocket connection
+        function toggleConnection() {
+            if (!isConnected) {
+                connectToServer();
+            } else {
+                disconnectFromServer();
+            }
+        }
+        
+        // Connect to WebSocket server
+        function connectToServer() {
+            connectionStatus.textContent = 'Connecting...';
+            connectionStatus.className = 'connection-status connecting';
+            
+            websocket = new WebSocket('ws://localhost:8765');
+            
+            websocket.onopen = function(event) {
+                isConnected = true;
+                connectionStatus.textContent = 'Connected';
+                connectionStatus.className = 'connection-status connected';
+                connectBtn.textContent = 'Disconnect';
+                recordBtn.disabled = false;
+                document.getElementById('uploadBtn').disabled = false;
+                updateStatus('Connected to transcription server', 'ready');
+                
+                if (!sessionStartTime) {
+                    startSessionTimer();
+                }
+            };
+            
+            websocket.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                handleServerMessage(data);
+            };
+            
+            websocket.onclose = function(event) {
+                isConnected = false;
+                connectionStatus.textContent = 'Disconnected';
+                connectionStatus.className = 'connection-status disconnected';
+                connectBtn.textContent = 'Connect to Server';
+                recordBtn.disabled = true;
+                document.getElementById('uploadBtn').disabled = true;
+                updateStatus('Disconnected from server', 'error');
+            };
+            
+            websocket.onerror = function(error) {
+                updateStatus('Connection error. Make sure the server is running.', 'error');
+            };
+        }
+        
+        // Disconnect from server
+        function disconnectFromServer() {
+            if (websocket) {
+                websocket.close();
+            }
+        }
+        
+        // Handle messages from server
+        function handleServerMessage(data) {
+            if (data.action === 'transcription_result') {
+                addTranscription(data.text);
+            } else if (data.action === 'error') {
+                updateStatus('Server error: ' + data.message, 'error');
+            }
+        }
+        
+        // Toggle recording
+        async function toggleRecording() {
+            if (!isRecording) {
+                await startRecording();
+            } else {
+                stopRecording();
+            }
+        }
+        
+        // Start recording
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+                
+                mediaRecorder.ondataavailable = event => {
+                    audioChunks.push(event.data);
+                };
+                
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                    sendAudioToServer(audioBlob);
+                };
+                
+                mediaRecorder.start();
+                isRecording = true;
+                
+                recordBtn.textContent = '⏹️ Stop Recording';
+                recordBtn.classList.add('recording');
+                updateStatus('Recording... Speak now!', 'recording');
+                
+                // Start visualizer animation
+                const vizInterval = setInterval(() => {
+                    if (!isRecording) {
+                        clearInterval(vizInterval);
+                        return;
+                    }
+                    updateVisualizer();
+                }, 100);
+                
+            } catch (err) {
+                updateStatus('Error accessing microphone: ' + err.message, 'error');
+            }
+        }
+        
+        // Stop recording
+        function stopRecording() {
+            if (mediaRecorder && isRecording) {
+                mediaRecorder.stop();
+                mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                
+                isRecording = false;
+                recordBtn.textContent = '🎤 Start Recording';
+                recordBtn.classList.remove('recording');
+                updateStatus('Processing audio...', 'processing');
+            }
+        }
+        
+        // Send audio to server
+        function sendAudioToServer(audioBlob) {
+            if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+                updateStatus('Not connected to server', 'error');
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function() {
+                const audioData = reader.result.split(',')[1]; // Remove data URL prefix
+                
+                const message = {
+                    action: 'transcribe_audio',
+                    audio_data: audioData,
+                    format: 'wav',
+                    engine: document.getElementById('engineSelect').value,
+                    language: document.getElementById('languageSelect').value,
+                    timestamp: Date.now(),
+                    client_id: 'web_client'
+                };
+                
+                websocket.send(JSON.stringify(message));
+            };
+            
+            reader.readAsDataURL(audioBlob);
+        }
+        
+        // Handle file upload
+        function uploadFile() {
+            document.getElementById('fileInput').click();
+        }
+        
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                updateStatus('Processing uploaded file...', 'processing');
+                sendAudioToServer(file);
+            }
+        }
+        
+        // Add transcription to display
+        function addTranscription(text) {
+            if (!text || text.trim() === '') {
+                updateStatus('No speech detected', 'ready');
+                return;
+            }
+            
+            const entry = document.createElement('div');
+            entry.className = 'transcription-entry';
+            
+            const timestamp = document.createElement('div');
+            timestamp.className = 'timestamp';
+            timestamp.textContent = new Date().toLocaleTimeString();
+            
+            const textDiv = document.createElement('div');
+            textDiv.className = 'text';
+            textDiv.textContent = text;
+            
+            entry.appendChild(timestamp);
+            entry.appendChild(textDiv);
+            
+            // Clear placeholder text
+            if (transcriptionArea.children.length === 1 && transcriptionArea.children[0].tagName === 'P') {
+                transcriptionArea.innerHTML = '';
+            }
+            
+            transcriptionArea.appendChild(entry);
+            transcriptionArea.scrollTop = transcriptionArea.scrollHeight;
+            
+            // Update statistics
+            transcriptionCount++;
+            totalWords += text.split(' ').length;
+            updateStatistics();
+            
+            updateStatus('Transcription complete', 'ready');
+        }
+        
+        // Update status display
+        function updateStatus(message, type) {
+            status.textContent = message;
+            status.className = `status ${type}`;
+        }
+        
+        // Start session timer
+        function startSessionTimer() {
+            sessionStartTime = Date.now();
+            timerInterval = setInterval(updateSessionTime, 1000);
+        }
+        
+        // Update session time display
+        function updateSessionTime() {
+            if (!sessionStartTime) return;
+            
+            const elapsed = Math.floor((Date.now() - sessionStartTime) / 1000);
+            const minutes = Math.floor(elapsed / 60);
+            const seconds = elapsed % 60;
+            
+            document.getElementById('sessionTime').textContent = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+        
+        // Update statistics
+        function updateStatistics() {
+            document.getElementById('wordCount').textContent = totalWords;
+            document.getElementById('transcriptionCount').textContent = transcriptionCount;
+        }
+        
+        // Clear all transcriptions
+        function clearTranscriptions() {
+            transcriptionArea.innerHTML = '<p style="text-align: center; color: #666; margin-top: 100px;">Transcribed text will appear here...</p>';
+            transcriptionCount = 0;
+            totalWords = 0;
+            updateStatistics();
+        }
+        
+        // Save transcriptions
+        function saveTranscriptions() {
+            const entries = document.querySelectorAll('.transcription-entry');
+            let content = '';
+            
+            entries.forEach(entry => {
+                const timestamp = entry.querySelector('.timestamp').textContent;
+                const text = entry.querySelector('.text').textContent;
+                content += `[${timestamp}] ${text}\n\n`;
+            });
+            
+            if (content) {
+                const blob = new Blob([content], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `transcription_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.txt`;
+                a.click();
+                URL.revokeObjectURL(url);
+            }
+        }
+        
+        // Copy to clipboard
+        function copyToClipboard() {
+            const entries = document.querySelectorAll('.transcription-entry .text');
+            const text = Array.from(entries).map(entry => entry.textContent).join(' ');
+            
+            if (text) {
+                navigator.clipboard.writeText(text).then(() => {
+                    updateStatus('Copied to clipboard!', 'ready');
+                });
+            }
+        }
+        
+        // Export session data
+        function exportSession() {
+            const entries = document.querySelectorAll('.transcription-entry');
+            const sessionData = {
+                timestamp: new Date().toISOString(),
+                session_duration: document.getElementById('sessionTime').textContent,
+                total_words: totalWords,
+                transcription_count: transcriptionCount,
+                transcriptions: Array.from(entries).map(entry => ({
+                    timestamp: entry.querySelector('.timestamp').textContent,
+                    text: entry.querySelector('.text').textContent
+                }))
+            };
+            
+            const blob = new Blob([JSON.stringify(sessionData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `session_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // Initialize the application
+        document.addEventListener('DOMContentLoaded', function() {
+            initVisualizer();
+            updateStatus('Ready to connect to server', 'ready');
+        });
+    </script>
+</body>
+</html>
